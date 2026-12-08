@@ -23,7 +23,7 @@ const addBubble = (role, text) => {
 
 const bg = (type, payload = {}) =>
   chrome.runtime.sendMessage({
-    source: 'ro-copilot-sidepanel',
+    source: 'cursor-in-chrome-sidepanel',
     type,
     ...payload,
   });
@@ -51,14 +51,14 @@ const refreshTabMeta = async () => {
   }
   tabMetaEl.textContent = state.tab.allowed
     ? `${state.tab.title || '(no title)'} — ${state.tab.url}`
-    : `Not a game tab: ${state.tab.url || '(empty)'}`;
+    : `Unsupported tab: ${state.tab.url || '(empty)'} (http/https only)`;
   return state.tab;
 };
 
 const refreshContext = async () => {
   await refreshTabMeta();
   if (!state.tab?.allowed) {
-    contextTextEl.textContent = 'Open the Alfheim game tab to capture context.';
+    contextTextEl.textContent = 'Open any http/https page to capture context.';
     shotPreviewEl.hidden = true;
     return;
   }
@@ -80,17 +80,19 @@ const refreshContext = async () => {
 
 const helpText = `Available commands:
 /help
-/status
-/start
-/stop
+/ctx
 /shot
-/cfg                 (show config)
-/cfg key=value       (set one config key)
-/reload <url>        (hot-reload userscript from URL)
-/click x y           (click game canvas)
-/key F1              (press a key in page)
+/click x y
+/key F1
+/reload <script-url>
+/site status
+/site start
+/site stop
+/site cfg
+/site cfg key=value
 
-Free text is acknowledged for now. Next milestone: connect this chat to an LLM/Cursor relay.`;
+Core tools work on any http/https tab.
+/site * is an optional adapter for pages that expose window.__bot.`;
 
 const parseCfgAssignment = (text) => {
   const m = text.match(/^(\w+)\s*=\s*(.+)$/);
@@ -118,12 +120,8 @@ const handleCommand = async (line) => {
   switch (cmd) {
     case 'help':
       return helpText;
-    case 'status':
-      return JSON.stringify(await runTool(Tools.BOT_STATUS), null, 2);
-    case 'start':
-      return JSON.stringify(await runTool(Tools.BOT_START), null, 2);
-    case 'stop':
-      return JSON.stringify(await runTool(Tools.BOT_STOP), null, 2);
+    case 'ctx':
+      return JSON.stringify(await runTool(Tools.GET_CONTEXT), null, 2);
     case 'shot': {
       const shot = await runTool(Tools.SCREENSHOT);
       if (shot?.dataUrl) {
@@ -132,25 +130,40 @@ const handleCommand = async (line) => {
       }
       return 'Captured current screen.';
     }
-    case 'cfg': {
-      if (!arg) return JSON.stringify(await runTool(Tools.BOT_GET_CFG), null, 2);
-      const parsed = parseCfgAssignment(arg);
-      if (!parsed) return 'Usage: /cfg key=value';
-      return JSON.stringify(await runTool(Tools.BOT_SET_CFG, parsed), null, 2);
-    }
-    case 'reload': {
-      if (!arg) return 'Usage: /reload <userscript-url>';
-      return JSON.stringify(await runTool(Tools.RELOAD_USERSCRIPT, { url: arg }), null, 2);
-    }
     case 'click': {
       const [x, y] = arg.split(/\s+/).map(Number);
       if (Number.isNaN(x) || Number.isNaN(y)) return 'Usage: /click x y';
-      return JSON.stringify(await runTool(Tools.CLICK_CANVAS, { x, y }), null, 2);
+      return JSON.stringify(await runTool(Tools.CLICK_AT, { x, y }), null, 2);
     }
     case 'key': {
       if (!arg) return 'Usage: /key F1';
       return JSON.stringify(await runTool(Tools.PRESS_KEY, { key: arg }), null, 2);
     }
+    case 'reload': {
+      if (!arg) return 'Usage: /reload <script-url>';
+      return JSON.stringify(await runTool(Tools.RELOAD_SCRIPT, { url: arg }), null, 2);
+    }
+    case 'site': {
+      const [sub, ...subRest] = arg.split(/\s+/);
+      const subArg = subRest.join(' ').trim();
+      if (sub === 'status') return JSON.stringify(await runTool(Tools.SITE_STATUS), null, 2);
+      if (sub === 'start') return JSON.stringify(await runTool(Tools.SITE_START), null, 2);
+      if (sub === 'stop') return JSON.stringify(await runTool(Tools.SITE_STOP), null, 2);
+      if (sub === 'cfg') {
+        if (!subArg) return JSON.stringify(await runTool(Tools.SITE_GET_CFG), null, 2);
+        const parsed = parseCfgAssignment(subArg);
+        if (!parsed) return 'Usage: /site cfg key=value';
+        return JSON.stringify(await runTool(Tools.SITE_SET_CFG, parsed), null, 2);
+      }
+      return 'Usage: /site status|start|stop|cfg';
+    }
+    // Backward-compatible aliases from earlier MVP.
+    case 'status':
+      return JSON.stringify(await runTool(Tools.SITE_STATUS), null, 2);
+    case 'start':
+      return JSON.stringify(await runTool(Tools.SITE_START), null, 2);
+    case 'stop':
+      return JSON.stringify(await runTool(Tools.SITE_STOP), null, 2);
     default:
       return `Unknown command: /${cmd}\n\n${helpText}`;
   }
@@ -164,7 +177,7 @@ const handleSubmit = async (text) => {
   try {
     await refreshTabMeta();
     if (!state.tab?.allowed && trimmed.startsWith('/')) {
-      addBubble('assistant', 'Active tab is not the Alfheim game page. Switch to the game tab first.');
+      addBubble('assistant', 'Active tab is not http/https. Switch to a normal webpage first.');
       return;
     }
 
@@ -176,9 +189,9 @@ const handleSubmit = async (text) => {
 
     addBubble(
       'assistant',
-      'Got it. This MVP currently executes /commands against the live game tab.\n' +
-        'Next step is wiring free-form chat to an LLM/Cursor relay so we can iterate like Claude-in-Chrome.\n\n' +
-        'Try /status or /shot meanwhile.',
+      'Got it. This MVP currently executes /commands against the active tab.\n' +
+        'Next milestone: connect free-form chat to an LLM/Cursor relay.\n\n' +
+        'Try /ctx or /shot.',
     );
   } catch (error) {
     addBubble('assistant', `Error: ${error.message}`);
@@ -206,6 +219,6 @@ refreshCtxBtn.addEventListener('click', async () => {
 
 addBubble(
   'system',
-  'RO Chrome Copilot MVP ready.\nOpen the game tab, then use /status /shot /start /stop.',
+  'Cursor in Chrome MVP ready.\nOpen any http/https tab, then use /ctx /shot /help.',
 );
 refreshContext();

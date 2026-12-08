@@ -1,71 +1,64 @@
-# Cursor in Chrome (RO Copilot)
+# Cursor in Chrome
 
-Chrome Extension MVP that aims for a **Claude-in-Chrome style** workflow:
+A standalone Chrome Extension for **Claude-in-Chrome style** collaboration:
 
-- Game page on the left (your real logged-in tab)
-- Copilot side panel on the right
-- Shared page context + direct browser actions for iterating the auto-hunt script
+- Keep your real browser tab on the left
+- Open a copilot side panel on the right
+- Capture current screen, inspect page context, and run actions
 
-Repo: [`open852134/cursor-in-chrome`](https://github.com/open852134/cursor-in-chrome)
+This package is **site-agnostic**. It is not tied to any specific game or website.
 
-> Companion userscript repo:  
-> [`open852134/ro-alfheimsakray`](https://github.com/open852134/ro-alfheimsakray).
-
-## What this MVP can do
-
-- Open a side panel chat next to the game tab
-- Capture **current screen** (screenshot + compact page context)
-- Run page tools:
-  - `__bot.status()` / `start` / `stop`
-  - read config / set one config key
-  - evaluate safe page JS helpers
-  - click coordinates on the game canvas
-- Hot-reload a userscript URL into the page (for fast iteration)
+Companion userscript (optional, for one of your projects):  
+[`open852134/ro-alfheimsakray`](https://github.com/open852134/ro-alfheimsakray)
 
 ## Install (Load Unpacked)
 
-1. Open Chrome → `chrome://extensions`
-2. Enable **Developer mode**
-3. **Load unpacked** → select the `extension/` folder in this repo
-4. Open the game tab: `https://play.alfheimsakray.duckdns.org/dist/Web/index.html`
-5. Click the extension icon → **Open side panel**
-6. Pin the side panel so it stays beside the game
+1. Clone this repo to your machine
+2. Open Chrome → `chrome://extensions`
+3. Enable **Developer mode**
+4. **Load unpacked** → select the `extension/` folder
+5. Open any `http/https` webpage
+6. Click the extension icon to open the side panel
 
-## Suggested workflow
+## Core commands
 
-1. Log into the game in your normal Chrome profile
-2. Keep Tampermonkey userscript running (or inject via Copilot reload)
-3. In side panel:
-   - `/status` → inspect bot state
-   - `/shot` → capture current screen
-   - `/start` / `/stop` → control bot
-   - `/cfg kiteDist=5` → tweak one setting
-4. Paste observations back into chat and iterate the script in the userscript repo
+- `/ctx` — page context summary
+- `/shot` — capture current screen
+- `/click x y` — click at viewport coordinates
+- `/key F1` — dispatch a key event
+- `/reload <url>` — inject a script from URL
+- `/help`
+
+## Optional site adapter
+
+If a page exposes `window.__bot` (for example your userscript), these work too:
+
+- `/site status`
+- `/site start`
+- `/site stop`
+- `/site cfg`
+- `/site cfg key=value`
 
 ## Architecture
 
 ```
 extension/
   manifest.json
-  sidepanel/          # Claude-like chat UI
-  background/         # message router + screenshot + tab tools
-  content/            # injected into the game page
-  shared/             # request/response protocol
+  sidepanel/          # chat + current screen panel
+  background/         # router + screenshot
+  content/            # page bridge + injected page API
+  shared/             # tool protocol
 ```
 
-Message flow:
+## Roadmap
 
-`Side Panel` → `Background SW` → `Content Script` → game page (`window.__bot`, DOM, canvas)
-
-## Roadmap toward full Claude-like loop
-
-1. ✅ Side panel + page tools + screenshot context
-2. ⬜ Local relay that forwards chat/tools to Cursor Agent / LLM API
-3. ⬜ Auto apply patched userscript from GitHub and re-test
-4. ⬜ Action confirmations + stricter domain allowlist hardening
+1. ✅ Generic side panel + page tools for any http/https tab
+2. ⬜ Connect chat to LLM / Cursor relay
+3. ⬜ Safer permission prompts / per-site allowlist UI
+4. ⬜ Action confirmation for sensitive operations
 
 ## Security notes
 
-- Host permission is limited to the Alfheim game origin by default
-- Page eval is intentionally narrow; prefer named tools over free-form JS
-- Do not put account passwords into the side panel chat
+- Works on `http://*/*` and `https://*/*` only
+- Prefer named tools over free-form page JS
+- Do not paste account passwords into the side panel

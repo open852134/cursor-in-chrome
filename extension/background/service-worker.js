@@ -22,14 +22,12 @@ const getActiveTab = async () => {
   return tabs[0] || null;
 };
 
-const requireGameTab = async (tabId) => {
-  const tab = tabId
-    ? await chrome.tabs.get(tabId)
-    : await getActiveTab();
+const requireWebTab = async (tabId) => {
+  const tab = tabId ? await chrome.tabs.get(tabId) : await getActiveTab();
 
   if (!tab?.id) throw new Error('no active tab');
   if (!isAllowedTabUrl(tab.url || '')) {
-    throw new Error(`tab not allowed: ${tab.url || '(empty)'}`);
+    throw new Error(`unsupported tab: ${tab.url || '(empty)'} (http/https only)`);
   }
   return tab;
 };
@@ -37,18 +35,17 @@ const requireGameTab = async (tabId) => {
 const sendToContent = async (tabId, tool, params) => {
   try {
     return await chrome.tabs.sendMessage(tabId, {
-      type: 'RO_COPILOT_TOOL',
+      type: 'CURSOR_IN_CHROME_TOOL',
       tool,
       params,
     });
-  } catch (error) {
-    // Content script may not be ready yet; try injecting then retry once.
+  } catch (_error) {
     await chrome.scripting.executeScript({
       target: { tabId },
       files: ['content/page-bridge.js'],
     });
     return chrome.tabs.sendMessage(tabId, {
-      type: 'RO_COPILOT_TOOL',
+      type: 'CURSOR_IN_CHROME_TOOL',
       tool,
       params,
     });
@@ -57,13 +54,12 @@ const sendToContent = async (tabId, tool, params) => {
 
 const captureScreenshot = async (tabId) => {
   const tab = await chrome.tabs.get(tabId);
-  if (!tab.windowId && tab.windowId !== 0) throw new Error('missing windowId');
   const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
   return { dataUrl, url: tab.url, title: tab.title };
 };
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (!message || message.source !== 'ro-copilot-sidepanel') return undefined;
+  if (!message || message.source !== 'cursor-in-chrome-sidepanel') return undefined;
 
   (async () => {
     try {
@@ -73,7 +69,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
 
       if (message.type === 'RUN_TOOL') {
-        const tab = await requireGameTab(message.tabId);
+        const tab = await requireWebTab(message.tabId);
         const tool = message.tool;
 
         if (tool === Tools.SCREENSHOT) {

@@ -1,5 +1,5 @@
 (() => {
-  const INJECT_FLAG = '__roCopilotBridgeInstalled';
+  const INJECT_FLAG = '__cursorInChromeBridgeInstalled';
   if (window[INJECT_FLAG]) return;
   window[INJECT_FLAG] = true;
 
@@ -13,22 +13,23 @@
   };
 
   const injectRelay = () => {
-    if (document.getElementById('__ro_copilot_relay')) return;
+    if (document.getElementById('__cursor_in_chrome_relay')) return;
     const relay = document.createElement('script');
-    relay.id = '__ro_copilot_relay';
+    relay.id = '__cursor_in_chrome_relay';
     relay.textContent = `
       (function () {
-        if (window.__roCopilotRelay) return;
-        window.__roCopilotRelay = true;
-        window.addEventListener('ro-copilot-request', async (event) => {
+        if (window.__cursorInChromeRelay) return;
+        window.__cursorInChromeRelay = true;
+        window.addEventListener('cursor-in-chrome-request', async (event) => {
           const { requestId, tool, params } = event.detail || {};
           try {
-            if (!window.__roCopilotPage) throw new Error('page api missing');
-            const data = await window.__roCopilotPage.handle(tool, params || {});
-            window.postMessage({ source: 'ro-copilot-page', ok: true, requestId, data }, '*');
+            const api = window.__cursorInChromePage || window.__roCopilotPage;
+            if (!api) throw new Error('page api missing');
+            const data = await api.handle(tool, params || {});
+            window.postMessage({ source: 'cursor-in-chrome-page', ok: true, requestId, data }, '*');
           } catch (error) {
             window.postMessage({
-              source: 'ro-copilot-page',
+              source: 'cursor-in-chrome-page',
               ok: false,
               requestId,
               error: String(error && error.message ? error.message : error),
@@ -41,7 +42,7 @@
   };
 
   const ensurePageWorld = () => {
-    injectFile('__ro_copilot_injected', chrome.runtime.getURL('content/injected.js'));
+    injectFile('__cursor_in_chrome_injected', chrome.runtime.getURL('content/injected.js'));
     injectRelay();
   };
 
@@ -59,7 +60,7 @@
       const onMessage = (event) => {
         if (event.source !== window) return;
         const data = event.data;
-        if (!data || data.source !== 'ro-copilot-page' || data.requestId !== requestId) return;
+        if (!data || data.source !== 'cursor-in-chrome-page' || data.requestId !== requestId) return;
         if (settled) return;
         settled = true;
         cleanup();
@@ -72,7 +73,7 @@
 
       const tryDispatch = (attempt) => {
         window.dispatchEvent(
-          new CustomEvent('ro-copilot-request', {
+          new CustomEvent('cursor-in-chrome-request', {
             detail: { requestId, tool, params },
           }),
         );
@@ -94,7 +95,7 @@
     });
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (!message || message.type !== 'RO_COPILOT_TOOL') return undefined;
+    if (!message || message.type !== 'CURSOR_IN_CHROME_TOOL') return undefined;
 
     (async () => {
       try {
