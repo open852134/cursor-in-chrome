@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RO Chrome Copilot</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div>
+        <div class="title">RO Chrome Copilot</div>
+        <div id="tabMeta" class="meta">Checking active tab…</div>
+      </div>
+      <button id="refreshCtxBtn" class="ghost" title="Refresh context">↻</button>
+    </header>
+
+    <section id="contextCard" class="context-card">
+      <div class="context-label">Current screen view</div>
+      <img id="shotPreview" alt="Current screen preview" hidden />
+      <pre id="contextText" class="context-text">No context yet.</pre>
+    </section>
+
+    <main id="chat" class="chat" aria-live="polite"></main>
+
+    <footer class="composer">
+      <div class="hints">
+        Commands: /status /start /stop /shot /cfg key=value /reload &lt;url&gt; /help
+      </div>
+      <form id="chatForm">
+        <textarea
+          id="input"
+          rows="2"
+          placeholder="Write a message or /command…"
+          autocomplete="off"
+        ></textarea>
+        <button type="submit" id="sendBtn">Send</button>
+      </form>
+    </footer>
+
+    <script type="module" src="sidepanel.js"></script>
+  </body>
+</html>
